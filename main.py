@@ -1,8 +1,5 @@
-from models.liga import Liga
-from models.saison import Saison
+from services.datenbank_service import DatenbankService
 
-liga = Liga(1, "bl1", "1. Bundesliga")
-saison = Saison(2025)
+db = DatenbankService()
 
-print(liga)
-print(saison.bezeichnung)
+print("Datenbank erfolgreich initialisiert.")
