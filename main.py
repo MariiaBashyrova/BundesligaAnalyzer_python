@@ -1,69 +1,36 @@
 from services.datenbank_service import DatenbankService
-from services.spielwahrscheinlichkeit_service import SpielwahrscheinlichkeitService
+from services.prognose_service import PrognoseService
 from models.saison import Saison
+from time import perf_counter
 
 db = DatenbankService()
+service = PrognoseService()
 
 liga = next(l for l in db.ligen_laden() if l.kuerzel == "bl1")
-wettbewerb = db.wettbewerb_laden(liga, Saison(2025))
+wettbewerb = db.wettbewerb_laden(liga, Saison(2026))
+
+mannschaften = db.mannschaften_laden(wettbewerb)
 spiele = db.spiele_laden(wettbewerb)
 
-modelle = {
-    "A - Immer Heimsieg": None,
-    "B - Gesamte Saison": SpielwahrscheinlichkeitService(),
-    "C - Letzte 5 Spiele": SpielwahrscheinlichkeitService(letzte_spiele=5),
-    "D1 - Gewichtung 0.95": SpielwahrscheinlichkeitService(gewichtung=0.95),
-    "D2 - Gewichtung 0.90": SpielwahrscheinlichkeitService(gewichtung=0.90),
-    "D3 - Gewichtung 0.80": SpielwahrscheinlichkeitService(gewichtung=0.80),
-    "E1 - Relative Staerke": SpielwahrscheinlichkeitService(ligafaktor=1.0),
-    "E2 - Kombiniert": SpielwahrscheinlichkeitService(ligafaktor=0.5)
-}
+spieltag = int(input("Prognose bis Spieltag: "))
 
-statistik = {
-    name: {"anzahl": 0, "richtig": 0, "brier": 0.0}
-    for name in modelle
-}
+offene_spiele = [s for s in spiele if s.spieltag <= spieltag and not s.abgeschlossen]
 
-for spiel in spiele:
+start = perf_counter()
+tabelle = service.berechnen(wettbewerb, spieltag, mannschaften, spiele)
+dauer = perf_counter() - start
 
-    if not spiel.abgeschlossen or spiel.spieltag < 6:
-        continue
+print(f"\nSpieltag: {spieltag}")
+print(f"Offene Spiele: {len(offene_spiele)}")
+print(f"Berechnungsdauer: {dauer:.3f} Sekunden\n")
 
-    prognosen = {
-        name: (1.0, 0.0, 0.0) if modell is None
-        else modell.berechnen(spiel, spiele)
-        for name, modell in modelle.items()
-    }
+print(f"{'Platz':>5} {'Mannschaft':<25} {'Pkt':>4} {'Min':>4} {'Max':>4} {'Moegl. Plaetze':>15} {'Prognose':>10} {'Wahrsch.':>10} {'Summe':>10}")
+print("-" * 100)
 
-    if any(p is None for p in prognosen.values()):
-        continue
+for e in tabelle.eintraege:
+    bereich = f"{e.bester_platz}-{e.schlechtester_platz}"
+    prognose = str(e.wahrscheinlichster_platz) if e.wahrscheinlichster_platz is not None else "-"
+    wahrscheinlichkeit = f"{e.wahrscheinlichkeit:.2%}" if e.wahrscheinlichkeit is not None else "-"
+    summe = f"{sum(e.platzwahrscheinlichkeiten.values()):.2%}" if e.platzwahrscheinlichkeiten else "-"
 
-    if spiel.heimtore > spiel.gasttore:
-        tatsaechlich = 0
-    elif spiel.heimtore == spiel.gasttore:
-        tatsaechlich = 1
-    else:
-        tatsaechlich = 2
-
-    for name, prognose in prognosen.items():
-
-        erwartet = prognose.index(max(prognose))
-
-        brier = sum((p - int(i == tatsaechlich)) ** 2
-                    for i, p in enumerate(prognose))
-
-        statistik[name]["anzahl"] += 1
-        statistik[name]["richtig"] += int(erwartet == tatsaechlich)
-        statistik[name]["brier"] += brier
-
-print(f"{'Modell':<25} {'Spiele':>7} {'Richtig':>8} {'Quote':>10} {'Brier Score':>12}")
-print("-" * 66)
-
-for name, s in statistik.items():
-
-    n = s["anzahl"]
-
-    if n == 0:
-        continue
-
-    print(f"{name:<25} {n:>7} {s['richtig']:>8} {s['richtig']/n:>10.2%} {s['brier']/n:>12.4f}")
+    print(f"{e.platz:>5} {e.mannschaft.name:<25} {e.punkte:>4} {e.min_punkte:>4} {e.max_punkte:>4} {bereich:>15} {prognose:>10} {wahrscheinlichkeit:>10} {summe:>10}")
