@@ -6,6 +6,8 @@ from models.prognoseeintrag import Prognoseeintrag
 from services.spielwahrscheinlichkeit_service import SpielwahrscheinlichkeitService
 from services.tabellen_service import TabellenService
 from itertools import product
+from dataclasses import replace
+from models.tabelleneintrag import Tabelleneintrag
 
 class PrognoseService:
 
@@ -121,3 +123,86 @@ class PrognoseService:
                         e.platzwahrscheinlichkeiten[platz] = (
                             e.platzwahrscheinlichkeiten.get(platz, 0.0) + anteil
                         )    
+        if statistik_verfuegbar:self._prognosetabelle_berechnen(eintraege, offene_spiele, spiele)
+
+    def rueckblick_berechnen(self, wettbewerb: Wettbewerb, spieltag: int,
+                        mannschaften: list[Mannschaft], spiele: list[Spiel]) -> Tabelle:
+
+        zielspiele = [s for s in spiele if s.spieltag == spieltag]
+
+        if not zielspiele:
+            return self.tabellen_service.berechnen(wettbewerb, spieltag, mannschaften, spiele)
+
+        stichtag = min(s.spielbeginn for s in zielspiele)
+
+        vergangene_spiele = [
+            s for s in spiele
+            if s.abgeschlossen and s.spielbeginn < stichtag
+        ]
+
+        basis = self.tabellen_service.berechnen(
+            wettbewerb, spieltag - 1, mannschaften, vergangene_spiele
+        )
+
+        eintraege = self._eintraege_erstellen(basis, zielspiele)
+
+        if len(zielspiele) <= self.MAX_SIMULATIONSSPIELE:
+            self._simulationsprognose(eintraege, zielspiele, vergangene_spiele)
+
+        aktuelle_tabelle = self.tabellen_service.berechnen(
+            wettbewerb, spieltag, mannschaften, spiele
+        )
+
+        aktuelle_eintraege = self._eintraege_erstellen(aktuelle_tabelle, [])
+
+        prognosen = {e.mannschaft.id: e for e in eintraege}
+
+        for e in aktuelle_eintraege:
+            prognose = prognosen[e.mannschaft.id]
+            e.platzwahrscheinlichkeiten = prognose.platzwahrscheinlichkeiten
+            e.prognostizierter_platz = prognose.prognostizierter_platz
+        return Tabelle(wettbewerb, spieltag, aktuelle_eintraege)  
+    
+    def _prognosetabelle_berechnen(self, eintraege: list[Prognoseeintrag],
+                              offene_spiele: list[Spiel], spiele: list[Spiel]):
+
+        prognose = {
+            e.mannschaft.id: Tabelleneintrag(
+                mannschaft=e.mannschaft,
+                siege=e.siege,
+                unentschieden=e.unentschieden,
+                niederlagen=e.niederlagen,
+                tore=e.tore,
+                gegentore=e.gegentore
+            )
+            for e in eintraege
+        }
+
+        ergebnisse = ((1, 0), (0, 0), (0, 1))
+
+        for spiel in offene_spiele:
+            wahrscheinlichkeiten = self.wahrscheinlichkeit_service.berechnen(spiel, spiele)
+
+            if wahrscheinlichkeiten is None:
+                return
+
+            index = max(range(3), key=lambda i: wahrscheinlichkeiten[i])
+            heimtore, gasttore = ergebnisse[index]
+
+            prognosespiel = replace(spiel, heimtore=heimtore,
+                                    gasttore=gasttore, abgeschlossen=True)
+
+            prognose[spiel.heimmannschaft.id].spiel_beruecksichtigen(prognosespiel)
+            prognose[spiel.gastmannschaft.id].spiel_beruecksichtigen(prognosespiel)
+
+        wettbewerb = offene_spiele[0].wettbewerb
+        spieltag = max(s.spieltag for s in offene_spiele)
+
+        tabelle = Tabelle(wettbewerb, spieltag, list(prognose.values()))
+        tabelle.sortieren()
+
+        for e in tabelle.eintraege:
+            prognose[e.mannschaft.id] = e
+
+        for e in eintraege:
+            e.prognostizierter_platz = prognose[e.mannschaft.id].platz                  

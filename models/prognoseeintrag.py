@@ -7,6 +7,7 @@ class Prognoseeintrag(Tabelleneintrag):
     bester_platz: int | None = None
     schlechtester_platz: int | None = None
     platzwahrscheinlichkeiten: dict[int, float] = field(default_factory=dict)
+    prognostizierter_platz: int | None = None
 
     @property
     def min_punkte(self) -> int:
@@ -30,3 +31,6 @@ class Prognoseeintrag(Tabelleneintrag):
             return None
 
         return max(self.platzwahrscheinlichkeiten.values())
+    @property
+    def prognosewahrscheinlichkeit(self) -> float | None:
+        return self.platzwahrscheinlichkeiten.get(self.prognostizierter_platz)
