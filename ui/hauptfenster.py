@@ -7,6 +7,7 @@ from models.wettbewerb import Wettbewerb
 from models.mannschaft import Mannschaft
 from models.spiel import Spiel
 from concurrent.futures import ThreadPoolExecutor
+from ui.spiele_tab import SpieleTab
 
 class Hauptfenster(tk.Tk):
 
@@ -59,7 +60,7 @@ class Hauptfenster(tk.Tk):
         self.notebook = ttk.Notebook(self)
         self.notebook.pack(fill="both", expand=True, padx=10, pady=5)
 
-        self.spiele_tab = ttk.Frame(self.notebook)
+        self.spiele_tab = SpieleTab(self.notebook)
         self.tabelle_tab = ttk.Frame(self.notebook)
         self.vergleich_tab = ttk.Frame(self.notebook)
 
@@ -130,7 +131,7 @@ class Hauptfenster(tk.Tk):
             self.aktualisieren_button.configure(state="normal")    
         if self.saison_combo.current() >= 0:
             self._daten_laden()
-            
+
     def _saison_gewechselt(self, event=None):
         self._daten_laden()
 
@@ -180,7 +181,7 @@ class Hauptfenster(tk.Tk):
 
         try:
             self.wettbewerb, self.mannschaften, self.spiele, quelle = future.result()
-
+            self.spiele_tab.daten_setzen(self.spiele)
             self.status.set(
                 f"{quelle} | "
                 f"{len(self.mannschaften)} Mannschaften | "
@@ -191,7 +192,7 @@ class Hauptfenster(tk.Tk):
             self.wettbewerb = None
             self.mannschaften = []
             self.spiele = []
-
+            self.spiele_tab.daten_setzen([])
             self.status.set(f"Fehler beim Laden: {ex}")
 
         finally:
