@@ -1,20 +1,18 @@
-from services.openligadb_service import OpenLigaDBService
 from services.datenbank_service import DatenbankService
+from services.tabellen_service import TabellenService
 
-api = OpenLigaDBService()
 db = DatenbankService()
+service = TabellenService()
 
-liga = api.ligen_laden()[0]
-wettbewerb = next(w for w in api.wettbewerbe_laden(liga) if w.saison.jahr == 2025)
+wettbewerb = next(w for w in db.wettbewerbe_laden()
+                  if w.liga.kuerzel == "bl1" and w.saison.jahr == 2025)
 
-mannschaften = api.mannschaften_laden(wettbewerb)
-spiele = api.spiele_laden(wettbewerb)
+mannschaften = db.mannschaften_laden(wettbewerb)
+spiele = db.spiele_laden(wettbewerb)
 
-db.wettbewerbsdaten_speichern(wettbewerb, mannschaften, spiele)
+tabelle = service.berechnen(wettbewerb, 34, mannschaften, spiele)
 
-print("Daten erfolgreich gespeichert.")
+print(f"{'Platz':>5} {'Mannschaft':<30} {'Sp':>3} {'S':>3} {'U':>3} {'N':>3} {'TD':>4} {'Pkt':>4}")
 
-print("Mannschaften:", len(db.mannschaften_laden(wettbewerb)))
-print("Spiele:", len(db.spiele_laden(wettbewerb)))
-print("Spieltage:", len(db.spieltage_laden(wettbewerb)))
-print("Abgeschlossene Spiele:", sum(s.abgeschlossen for s in db.spiele_laden(wettbewerb)))
+for e in tabelle.eintraege:
+    print(f"{e.platz:>5} {e.mannschaft.name:<30} {e.anzahl_spiele:>3} {e.siege:>3} {e.unentschieden:>3} {e.niederlagen:>3} {e.tordifferenz:>4} {e.punkte:>4}")
