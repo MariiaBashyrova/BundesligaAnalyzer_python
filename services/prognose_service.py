@@ -13,9 +13,13 @@ class PrognoseService:
 
     MAX_SIMULATIONSSPIELE = 9
 
-    def __init__(self):
+    def __init__(self, wahrscheinlichkeit_service=None):
         self.tabellen_service = TabellenService()
-        self.wahrscheinlichkeit_service = SpielwahrscheinlichkeitService()
+        self.wahrscheinlichkeit_service = (
+            wahrscheinlichkeit_service
+            if wahrscheinlichkeit_service is not None
+            else SpielwahrscheinlichkeitService()
+        )
 
     def berechnen(self, wettbewerb: Wettbewerb, spieltag: int,
                   mannschaften: list[Mannschaft], spiele: list[Spiel]) -> Tabelle:
