@@ -1,5 +1,6 @@
 import tkinter as tk
 from tkinter import ttk
+from tkinter import font
 from services.datenbank_service import DatenbankService
 from services.openligadb_service import OpenLigaDBService
 from models.liga import Liga
@@ -9,6 +10,7 @@ from models.spiel import Spiel
 from concurrent.futures import ThreadPoolExecutor
 from ui.spiele_tab import SpieleTab
 from ui.tabelle_tab import TabelleTab
+from ui.vergleich_tab import VergleichTab
 
 class Hauptfenster(tk.Tk):
 
@@ -27,6 +29,7 @@ class Hauptfenster(tk.Tk):
         self.title("Bundesliga Analyzer 2.0")
         self.geometry("1100x550")
         self.minsize(900, 450)
+        self._stil_konfigurieren()
 
         self.wettbewerb = None
         self.mannschaften = []
@@ -63,7 +66,7 @@ class Hauptfenster(tk.Tk):
 
         self.spiele_tab = SpieleTab(self.notebook)
         self.tabelle_tab = TabelleTab(self.notebook, self.executor)
-        self.vergleich_tab = ttk.Frame(self.notebook)
+        self.vergleich_tab = VergleichTab(self.notebook)
 
         self.notebook.add(self.spiele_tab, text="Spiele")
         self.notebook.add(self.tabelle_tab, text="Tabelle & Prognose")
@@ -184,6 +187,7 @@ class Hauptfenster(tk.Tk):
             self.wettbewerb, self.mannschaften, self.spiele, quelle = future.result()
             self.spiele_tab.daten_setzen(self.spiele)
             self.tabelle_tab.daten_setzen(self.wettbewerb, self.mannschaften, self.spiele)
+            self.vergleich_tab.daten_setzen(self.wettbewerb, self.mannschaften, self.spiele)
             self.status.set(
                 f"{quelle} | "
                 f"{len(self.mannschaften)} Mannschaften | "
@@ -197,7 +201,23 @@ class Hauptfenster(tk.Tk):
             self.spiele_tab.daten_setzen([])
             self.status.set(f"Fehler beim Laden: {ex}")
             self.tabelle_tab.daten_setzen(None, [], [])
+            self.vergleich_tab.daten_setzen(None, [], [])
         finally:
             self.liga_combo.configure(state="readonly")
             self.saison_combo.configure(state="readonly")
             self.aktualisieren_button.configure(state="normal")
+
+    def _stil_konfigurieren(self):
+        for name in ("TkDefaultFont", "TkTextFont", "TkMenuFont", "TkHeadingFont"):
+            font.nametofont(name).configure(size=11)
+
+        style = ttk.Style(self)
+
+        style.configure("Treeview", font=("Segoe UI", 11), rowheight=30)
+        style.configure("Treeview.Heading", font=("Segoe UI", 11, "bold"))
+        style.configure("TNotebook.Tab", font=("Segoe UI", 11), padding=(12, 6))
+        style.configure("TCombobox", font=("Segoe UI", 11))
+        style.configure("TButton", font=("Segoe UI", 11))
+        style.configure("TLabel", font=("Segoe UI", 11))
+
+        self.option_add("*TCombobox*Listbox.font", ("Segoe UI", 11))
