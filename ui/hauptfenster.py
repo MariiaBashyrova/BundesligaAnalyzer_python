@@ -64,7 +64,7 @@ class Hauptfenster(tk.Tk):
         self.notebook = ttk.Notebook(self)
         self.notebook.pack(fill="both", expand=True, padx=10, pady=5)
 
-        self.spiele_tab = SpieleTab(self.notebook)
+        self.spiele_tab = SpieleTab(self.notebook, self.executor)
         self.tabelle_tab = TabelleTab(self.notebook, self.executor)
         self.vergleich_tab = VergleichTab(self.notebook)
 
