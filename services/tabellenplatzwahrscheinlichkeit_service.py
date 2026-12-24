@@ -1,38 +1,49 @@
-from models.spiel import Spiel
+from datetime import datetime
 from models.liga import Liga
+from models.saison import Saison
+from models.spiel import Spiel
 from services.datenbank_service import DatenbankService
 from services.tabellen_service import TabellenService
 
 
 class TabellenplatzwahrscheinlichkeitService:
 
+    MIN_SPIELTAG = 11
+
     BEREICHE = [
-        (-17, -12),
+        (-19, -12),
         (-11, -8),
         (-7, -4),
         (-3, 3),
         (4, 7),
         (8, 11),
-        (12, 17)
+        (12, 19)
     ]
-
-    MIN_SPIELTAG = 11
 
     def __init__(self):
         self.db = DatenbankService()
         self.tabellen_service = TabellenService()
         self.statistik = {}
 
-    def _bereich_ermitteln(self, differenz: int) -> tuple[int, int]:
-        return next(b for b in self.BEREICHE if b[0] <= differenz <= b[1])
+    def _bereich_ermitteln(self, differenz: int):
+        return next(
+            (bereich for bereich in self.BEREICHE
+             if bereich[0] <= differenz <= bereich[1]),
+            None
+        )
 
     def trainieren(self, liga: Liga, startjahr: int, endjahr: int):
 
-        statistik = {b: [0, 0, 0] for b in self.BEREICHE}
+        statistik = {
+            bereich: [0, 0, 0]
+            for bereich in self.BEREICHE
+        }
 
-        for wettbewerb in self.db.wettbewerbe_laden(liga.id):
+        for jahr in range(startjahr, endjahr + 1):
 
-            if not startjahr <= wettbewerb.saison.jahr <= endjahr:
+            wettbewerb = self.db.wettbewerb_laden(liga, Saison(jahr))
+
+            if wettbewerb is None:
                 continue
 
             mannschaften = self.db.mannschaften_laden(wettbewerb)
@@ -45,7 +56,11 @@ class TabellenplatzwahrscheinlichkeitService:
 
             for spieltag in spieltage:
 
-                zielspiele = [s for s in spiele if s.spieltag == spieltag]
+                zielspiele = [
+                    s for s in spiele
+                    if s.spieltag == spieltag
+                ]
+
                 stichtag = min(s.spielbeginn for s in zielspiele)
 
                 vergangene_spiele = [
@@ -54,29 +69,36 @@ class TabellenplatzwahrscheinlichkeitService:
                 ]
 
                 tabelle = self.tabellen_service.berechnen(
-                    wettbewerb, spieltag - 1, mannschaften, vergangene_spiele
+                    wettbewerb, spieltag - 1,
+                    mannschaften, vergangene_spiele
                 )
 
-                plaetze = {e.mannschaft.id: e.platz for e in tabelle.eintraege}
+                plaetze = {
+                    e.mannschaft.id: e.platz
+                    for e in tabelle.eintraege
+                }
 
                 for spiel in zielspiele:
 
                     if not spiel.abgeschlossen:
                         continue
 
-                    differenz = (plaetze[spiel.gastmannschaft.id]
-                                 - plaetze[spiel.heimmannschaft.id])
+                    differenz = (
+                        plaetze[spiel.gastmannschaft.id]
+                        - plaetze[spiel.heimmannschaft.id]
+                    )
 
                     bereich = self._bereich_ermitteln(differenz)
 
-                    if spiel.heimtore > spiel.gasttore:
-                        index = 0
-                    elif spiel.heimtore == spiel.gasttore:
-                        index = 1
-                    else:
-                        index = 2
+                    if bereich is None:
+                        continue
 
-                    statistik[bereich][index] += 1
+                    if spiel.heimtore > spiel.gasttore:
+                        statistik[bereich][0] += 1
+                    elif spiel.heimtore == spiel.gasttore:
+                        statistik[bereich][1] += 1
+                    else:
+                        statistik[bereich][2] += 1
 
         self.statistik[liga.id] = {
             bereich: tuple(e / sum(ergebnisse) for e in ergebnisse)
@@ -84,46 +106,64 @@ class TabellenplatzwahrscheinlichkeitService:
             if sum(ergebnisse) > 0
         }
 
-    def berechnen(self, spiel: Spiel, spiele: list[Spiel]) -> tuple[float, float, float] | None:
+    def berechnen(
+        self, spiel: Spiel, spiele: list[Spiel],
+        stichtag: datetime | None = None
+    ) -> tuple[float, float, float] | None:
 
-        if spiel.spieltag < self.MIN_SPIELTAG:
+        liga_id = spiel.wettbewerb.liga.id
+
+        if liga_id not in self.statistik:
             return None
 
-        wettbewerb = spiel.wettbewerb
-        liga_statistik = self.statistik.get(wettbewerb.liga.id)
+        if stichtag is None:
 
-        if not liga_statistik:
-            return None
+            zielspiele = [
+                s for s in spiele
+                if s.wettbewerb.id == spiel.wettbewerb.id
+                and s.spieltag == spiel.spieltag
+            ]
 
-        zielspiele = [
-            s for s in spiele
-            if s.wettbewerb.id == wettbewerb.id
-            and s.spieltag == spiel.spieltag
-        ]
-
-        if not zielspiele:
-            return None
-
-        stichtag = min(s.spielbeginn for s in zielspiele)
+            stichtag = min(
+                (s.spielbeginn for s in zielspiele),
+                default=spiel.spielbeginn
+            )
 
         vergangene_spiele = [
             s for s in spiele
-            if s.wettbewerb.id == wettbewerb.id
-            and s.abgeschlossen
+            if s.abgeschlossen
+            and s.wettbewerb.id == spiel.wettbewerb.id
             and s.spielbeginn < stichtag
+            and s.id != spiel.id
         ]
 
-        mannschaften = self.db.mannschaften_laden(wettbewerb)
+        if not vergangene_spiele:
+            return None
 
-        tabelle = self.tabellen_service.berechnen(
-            wettbewerb, spiel.spieltag - 1, mannschaften, vergangene_spiele
+        letzter_spieltag = max(
+            s.spieltag for s in vergangene_spiele
         )
 
-        plaetze = {e.mannschaft.id: e.platz for e in tabelle.eintraege}
+        if letzter_spieltag < self.MIN_SPIELTAG - 1:
+            return None
 
-        differenz = (plaetze[spiel.gastmannschaft.id]
-                     - plaetze[spiel.heimmannschaft.id])
+        mannschaften = self.db.mannschaften_laden(spiel.wettbewerb)
+
+        tabelle = self.tabellen_service.berechnen(
+            spiel.wettbewerb, letzter_spieltag,
+            mannschaften, vergangene_spiele
+        )
+
+        plaetze = {
+            e.mannschaft.id: e.platz
+            for e in tabelle.eintraege
+        }
+
+        differenz = (
+            plaetze[spiel.gastmannschaft.id]
+            - plaetze[spiel.heimmannschaft.id]
+        )
 
         bereich = self._bereich_ermitteln(differenz)
 
-        return liga_statistik.get(bereich)
+        return self.statistik[liga_id].get(bereich)

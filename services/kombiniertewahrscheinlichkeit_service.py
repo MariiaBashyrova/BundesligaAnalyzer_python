@@ -1,3 +1,4 @@
+from datetime import datetime
 from models.spiel import Spiel
 from services.spielwahrscheinlichkeit_service import SpielwahrscheinlichkeitService
 from services.tabellenplatzwahrscheinlichkeit_service import TabellenplatzwahrscheinlichkeitService
@@ -17,8 +18,22 @@ class KombiniertewahrscheinlichkeitService:
         self.gewichte = gewichte
 
     def berechnen(
-        self, spiel: Spiel, spiele: list[Spiel]
+        self, spiel: Spiel, spiele: list[Spiel],
+        stichtag: datetime | None = None
     ) -> tuple[float, float, float] | None:
+
+        if stichtag is None:
+
+            zielspiele = [
+                s for s in spiele
+                if s.wettbewerb.id == spiel.wettbewerb.id
+                and s.spieltag == spiel.spieltag
+            ]
+
+            stichtag = min(
+                (s.spielbeginn for s in zielspiele),
+                default=spiel.spielbeginn
+            )
 
         verfuegbar = []
 
@@ -27,7 +42,7 @@ class KombiniertewahrscheinlichkeitService:
             if gewicht <= 0:
                 continue
 
-            p = modell.berechnen(spiel, spiele)
+            p = modell.berechnen(spiel, spiele, stichtag)
 
             if p is not None:
                 verfuegbar.append((p, gewicht))

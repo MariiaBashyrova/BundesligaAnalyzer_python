@@ -1,3 +1,4 @@
+from datetime import datetime
 from math import exp, factorial
 from models.spiel import Spiel
 from services.datenbank_service import DatenbankService
@@ -19,37 +20,40 @@ class DirektvergleichwahrscheinlichkeitService:
 
         for wettbewerb in db.wettbewerbe_laden():
 
-            if not startjahr <= wettbewerb.saison.jahr <= endjahr:
-                continue
+            if startjahr <= wettbewerb.saison.jahr <= endjahr:
 
-            self.historische_spiele.extend(
-                s for s in db.spiele_laden(wettbewerb)
-                if s.abgeschlossen
-            )
+                spiele = db.spiele_laden(wettbewerb)
+
+                self.historische_spiele.extend(
+                    s for s in spiele if s.abgeschlossen
+                )
 
     def _direktvergleich_ermitteln(
-        self, spiel: Spiel, spiele: list[Spiel]
+        self, spiel: Spiel, spiele: list[Spiel],
+        stichtag: datetime | None = None
     ) -> list[tuple[int, int]]:
+
+        if stichtag is None:
+
+            zielspiele = [
+                s for s in spiele
+                if s.wettbewerb.id == spiel.wettbewerb.id
+                and s.spieltag == spiel.spieltag
+            ]
+
+            stichtag = min(
+                (s.spielbeginn for s in zielspiele),
+                default=spiel.spielbeginn
+            )
 
         heim_id = spiel.heimmannschaft.id
         gast_id = spiel.gastmannschaft.id
-
-        zielspiele = [
-            s for s in spiele
-            if s.wettbewerb.id == spiel.wettbewerb.id
-            and s.spieltag == spiel.spieltag
-        ]
-
-        stichtag = min(
-            (s.spielbeginn for s in zielspiele),
-            default=spiel.spielbeginn
-        )
 
         ergebnisse = []
 
         for s in self.historische_spiele:
 
-            if s.spielbeginn >= stichtag:
+            if s.spielbeginn >= stichtag or s.id == spiel.id:
                 continue
 
             if (s.heimmannschaft.id == heim_id
@@ -71,10 +75,13 @@ class DirektvergleichwahrscheinlichkeitService:
         return exp(-lam) * lam ** k / factorial(k)
 
     def berechnen(
-        self, spiel: Spiel, spiele: list[Spiel]
+        self, spiel: Spiel, spiele: list[Spiel],
+        stichtag: datetime | None = None
     ) -> tuple[float, float, float] | None:
 
-        ergebnisse = self._direktvergleich_ermitteln(spiel, spiele)
+        ergebnisse = self._direktvergleich_ermitteln(
+            spiel, spiele, stichtag
+        )
 
         if len(ergebnisse) < self.min_spiele:
             return None
@@ -108,6 +115,4 @@ class DirektvergleichwahrscheinlichkeitService:
 
         gesamt = heimsieg + unentschieden + auswaertssieg
 
-        return (heimsieg / gesamt,
-                unentschieden / gesamt,
-                auswaertssieg / gesamt)
+        return heimsieg / gesamt, unentschieden / gesamt, auswaertssieg / gesamt

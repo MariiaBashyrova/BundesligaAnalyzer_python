@@ -19,8 +19,9 @@ class OpenLigaDBService:
 
     def ligen_laden(self) -> list[Liga]:
         return [
-            Liga(1, "bl1", "1. Bundesliga"),
-            Liga(2, "bl2", "2. Bundesliga")
+        Liga(1, "bl1", "1. Bundesliga"),
+        Liga(2, "bl2", "2. Bundesliga"),
+        Liga(3, "bl3", "3. Liga")
         ]
 
     def wettbewerbe_laden(self, liga: Liga) -> list[Wettbewerb]:
