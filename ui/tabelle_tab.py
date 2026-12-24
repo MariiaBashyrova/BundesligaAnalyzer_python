@@ -52,11 +52,11 @@ class TabelleTab(ttk.Frame):
             "tore": ("Tore", 65),
             "tordifferenz": ("TD", 45),
             "punkte": ("Pkt.", 50),
-            "min": ("Min.", 50),
-            "max": ("Max.", 50),
-            "plaetze": ("Plätze", 65),
-            "prognose": ("Prognose", 75),
-            "wahrscheinlichkeit": ("%", 65),
+            "min": ("Min. Pkt.", 65),
+            "max": ("Max. Pkt.", 65),
+            "plaetze": ("Platzbereich", 90),
+            "prognose": ("Prognoseplatz", 100),
+            "wahrscheinlichkeit": ("Wahrsch.", 75),
             "abweichung": ("Abw.", 50)
         }
 

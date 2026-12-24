@@ -27,6 +27,7 @@ class Hauptfenster(tk.Tk):
         self.spiele: list[Spiel] = []
 
         self.title("Bundesliga Analyzer 2.0")
+        self.iconbitmap("assets/app.ico")
         self.geometry("1100x550")
         self.minsize(900, 450)
         self._stil_konfigurieren()

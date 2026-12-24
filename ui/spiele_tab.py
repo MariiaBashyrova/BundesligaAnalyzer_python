@@ -54,11 +54,11 @@ class SpieleTab(ttk.Frame):
 
         for key, (titel, breite) in spalten.items():
             self.tree.heading(key, text=titel)
-            self.tree.column(key, width=breite, anchor="center",
+            self.tree.column(key, width=breite, anchor="w" if key in ("heim", "gast") else "center",
                              stretch=key in ("heim", "gast"))
 
-        self.tree.tag_configure("richtig", foreground="#16803C")
-        self.tree.tag_configure("falsch", foreground="#C62828")
+        self.tree.tag_configure("richtig", background="#D9EAD3", foreground="#205522")
+        self.tree.tag_configure("falsch", background="#F4CCCC", foreground="#8B2020")
 
         scrollbar = ttk.Scrollbar(frame, orient="vertical", command=self.tree.yview)
         scrollbar_x = ttk.Scrollbar(frame, orient="horizontal", command=self.tree.xview)
